@@ -1,0 +1,29 @@
+{
+  "anchor": "embed_batch",
+  "name": "embed_batch",
+  "category": "Enrichment",
+  "description": "Generates one local semantic embedding per element of an array, preserving input order. Each element can be any VRL value and is converted using the same deterministic representation as `embed`.\n\nThe configured batch size controls inference chunking. Calls are submitted immediately; this function does not buffer records across VRL executions. An empty input array returns an empty array without invoking the model.",
+  "arguments": [
+    {
+      "name": "values",
+      "description": "An array of VRL values to embed in order.",
+      "required": true,
+      "type": [
+        "array"
+      ]
+    }
+  ],
+  "return": {
+    "types": [
+      "array"
+    ]
+  },
+  "examples": [
+    {
+      "title": "Embed a batch of heterogeneous values",
+      "source": "embed_batch([\"first\", {action: \"login\"}, 42, true])",
+      "return": [[0.125, -0.5, 0.75], [0.125, -0.5, 0.75], [0.125, -0.5, 0.75], [0.125, -0.5, 0.75]]
+    }
+  ],
+  "pure": false
+}

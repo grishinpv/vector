@@ -11,6 +11,7 @@
 
 use vrl::{compiler::Function, path::OwnedTargetPath};
 
+pub mod embed;
 pub mod event_type;
 pub mod get_secret;
 pub mod is_log;
@@ -65,10 +66,14 @@ pub fn all_without_vrl_stdlib() -> Vec<Box<dyn Function>> {
 }
 
 fn iter_all_without_vrl_stdlib() -> impl Iterator<Item = Box<dyn Function>> {
-    let functions = secret_functions()
-        .into_iter()
-        .chain(event_type_functions())
-        .chain(enrichment::vrl_functions());
+    let functions = [
+        Box::new(embed::Embed) as _,
+        Box::new(embed::EmbedBatch) as _,
+    ]
+    .into_iter()
+    .chain(secret_functions())
+    .chain(event_type_functions())
+    .chain(enrichment::vrl_functions());
 
     #[cfg(feature = "dnstap")]
     let functions = functions.chain(dnstap_parser::vrl_functions());

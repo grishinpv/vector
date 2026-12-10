@@ -1,0 +1,49 @@
+{
+  "anchor": "embed",
+  "name": "embed",
+  "category": "Enrichment",
+  "description": "Generates a local semantic embedding for any VRL value and returns an array of floats.\n\nStrings are passed directly to the model. Object keys are sorted recursively and rendered as `key: value` lines. Arrays retain their order and use `- value` lines. Nested containers are indented by two spaces. Null is rendered as `null`; empty objects, empty arrays, and nested empty strings use explicit `<empty ...>` markers. Timestamps use RFC 3339 and regular expressions use their pattern text.\n\nConfigure `embedding` on the enclosing remap transform. The model is loaded once during VRL compilation and shared by all calls. Inference runs on a dedicated worker, but VRL resolution waits synchronously for the result. Backend, dimension, non-finite output, token-limit, and queue-capacity errors abort the VRL program; no empty fallback vector is returned.",
+  "arguments": [
+    {
+      "name": "value",
+      "description": "Any VRL value to convert to text and embed.",
+      "required": true,
+      "type": [
+        "any"
+      ]
+    }
+  ],
+  "return": {
+    "types": [
+      "array"
+    ]
+  },
+  "examples": [
+    {
+      "title": "Embed a string",
+      "source": "embed(\"This is an example sentence\")",
+      "return": [0.125, -0.5, 0.75]
+    },
+    {
+      "title": "Embed an object",
+      "source": "embed({action: \"login\", user: \"john\", status: \"failed\"})",
+      "return": [0.125, -0.5, 0.75]
+    },
+    {
+      "title": "Embed a nested object",
+      "source": "embed({user: {name: \"john\", role: \"admin\"}, details: {status: \"failed\", reason: \"invalid credentials\"}})",
+      "return": [0.125, -0.5, 0.75]
+    },
+    {
+      "title": "Embed an array",
+      "source": "embed([\"first value\", \"second value\", \"third value\"])",
+      "return": [0.125, -0.5, 0.75]
+    },
+    {
+      "title": "Embed primitive values",
+      "source": "[embed(12345), embed(true), embed(null)]",
+      "return": [[0.125, -0.5, 0.75], [0.125, -0.5, 0.75], [0.125, -0.5, 0.75]]
+    }
+  ],
+  "pure": false
+}

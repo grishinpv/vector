@@ -1,0 +1,28 @@
+[package]
+name = "vector-vrl-embedding"
+version.workspace = true
+authors = ["Vector Contributors <vector@datadoghq.com>"]
+edition = "2024"
+publish = false
+license = "MPL-2.0"
+
+[lints]
+workspace = true
+
+[features]
+local = [
+  "dep:fastembed",
+  "dep:ort",
+  "fastembed/ort-download-binaries-rustls-tls",
+]
+cuda = ["local", "ort/cuda"]
+coreml = ["local", "ort/coreml"]
+directml = ["local", "ort/directml"]
+
+[dependencies]
+fastembed = { version = "7.8.2", default-features = false, features = ["onnx", "fancy-regex"], optional = true }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["ndarray", "std", "api-24"], optional = true }
+serde.workspace = true
+snafu.workspace = true
+vector-config.workspace = true
+vrl.workspace = true

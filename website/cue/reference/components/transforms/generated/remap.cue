@@ -33,6 +33,137 @@ generated: components: transforms: remap: configuration: {
 		required: false
 		type: bool: default: false
 	}
+	embedding: {
+		description: """
+			Local model settings for the `embed` and `embed_batch` VRL functions.
+
+			The model is loaded when this transform is initialized and reused for every event.
+			Vector does not download model files automatically.
+			"""
+		required: false
+		type: object: options: {
+			batch_size: {
+				description: "The maximum number of inputs passed to the model in one inference call."
+				required:    false
+				type: uint: default: 32
+			}
+			device: {
+				description: "The device used for local model inference."
+				required:    false
+				type: string: {
+					default: "auto"
+					enum: {
+						auto:     "Select an available execution provider automatically."
+						coreml:   "Use Core ML. Requires a build with the `vrl-functions-embedding-coreml` feature."
+						cpu:      "Use the CPU execution provider."
+						cuda:     "Use CUDA. Requires a build with the `vrl-functions-embedding-cuda` feature."
+						directml: "Use DirectML. Requires a build with the `vrl-functions-embedding-directml` feature."
+					}
+				}
+			}
+			dimensions: {
+				description: "The exact number of values expected in each embedding."
+				required:    true
+				type: uint: {}
+			}
+			intra_threads: {
+				description: "The number of ONNX Runtime intra-operation CPU threads. The backend default is used when omitted."
+				required:    false
+				type: uint: {}
+			}
+			max_input_tokens: {
+				description: "The maximum input length, including special tokens added by the tokenizer."
+				required:    false
+				type: uint: default: 512
+			}
+			model: {
+				description: "A local ONNX embedding model."
+				required:    true
+				type: object: options: {
+					config_file: {
+						description: "The model configuration JSON file, relative to `path`."
+						required:    false
+						type: string: default: "config.json"
+					}
+					model_file: {
+						description: "The ONNX model file, relative to `path`."
+						required:    false
+						type: string: default: "model.onnx"
+					}
+					name: {
+						description: "A descriptive model name used in diagnostics."
+						required:    true
+						type: string: {}
+					}
+					path: {
+						description: "A directory containing the ONNX model and tokenizer files."
+						required:    true
+						type: string: {}
+					}
+					revision: {
+						description: "An optional local model revision, included in diagnostics. Vector never downloads revisions."
+						required:    false
+						type: string: {}
+					}
+					special_tokens_map_file: {
+						description: "The special tokens map JSON file, relative to `path`."
+						required:    false
+						type: string: default: "special_tokens_map.json"
+					}
+					tokenizer_config_file: {
+						description: "The tokenizer configuration JSON file, relative to `path`."
+						required:    false
+						type: string: default: "tokenizer_config.json"
+					}
+					tokenizer_file: {
+						description: "The tokenizer JSON file, relative to `path`."
+						required:    false
+						type: string: default: "tokenizer.json"
+					}
+				}
+			}
+			normalize_embeddings: {
+				description: "Whether to L2-normalize returned embeddings."
+				required:    false
+				type: bool: default: true
+			}
+			pooling: {
+				description: "The strategy used to convert token-level outputs into one embedding."
+				required:    false
+				type: string: {
+					default: "mean"
+					enum: {
+						cls:  "Use the first token's hidden state."
+						mean: "Average token hidden states using the attention mask."
+					}
+				}
+			}
+			provider: {
+				description: "The embedding inference provider."
+				required:    false
+				type: string: {
+					default: "local"
+					enum: local: "Local ONNX inference. No network service or model download is used."
+				}
+			}
+			queue_capacity: {
+				description: "The maximum number of inference requests waiting for the dedicated worker."
+				required:    false
+				type: uint: default: 128
+			}
+			truncation: {
+				description: "The behavior for inputs exceeding the configured token limit."
+				required:    false
+				type: string: {
+					default: "truncate"
+					enum: {
+						error:    "Reject an input whose tokenized length exceeds `max_input_tokens`."
+						truncate: "Truncate the tokenized input to `max_input_tokens`."
+					}
+				}
+			}
+		}
+	}
 	file: {
 		description: """
 			File path to the [Vector Remap Language][vrl] (VRL) program to execute for each event.

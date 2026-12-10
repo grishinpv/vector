@@ -132,6 +132,7 @@ members = [
   "lib/vector-vrl/cli",
   "lib/vector-vrl/dnstap-parser",
   "lib/vector-vrl/doc-builder",
+  "lib/vector-vrl/embedding",
   "lib/vector-vrl/enrichment",
   "lib/vector-vrl/functions",
   "lib/vector-vrl/metrics",
@@ -263,6 +264,7 @@ vector-config-macros = { path = "lib/vector-config-macros" }
 vector-common-macros = { path = "lib/vector-common-macros" }
 vector-lib = { path = "lib/vector-lib", default-features = false }
 vector-vrl-category = { path = "lib/vector-vrl/category" }
+vector-vrl-embedding = { path = "lib/vector-vrl/embedding" }
 vector-vrl-functions = { path = "lib/vector-vrl/functions", default-features = false }
 vrl = { default-features = false, features = ["arbitrary", "cli", "test", "test_framework", "stdlib-base"] , git = "https://github.com/vectordotdev/vrl.git", branch = "main" }
 zstd = { version = "0.14.3", default-features = false }
@@ -295,6 +297,7 @@ vector-lib.workspace = true
 vector-config.workspace = true
 vector-config-common.workspace = true
 vector-config-macros.workspace = true
+vector-vrl-embedding.workspace = true
 vector-vrl-functions = { workspace = true, features = ["vrl-metrics"] }
 vector-vrl-metrics = { path = "lib/vector-vrl/metrics" }
 datadog-proto = { path = "lib/datadog-proto", optional = true }
@@ -635,6 +638,10 @@ vrl-functions-env = ["vrl/enable_env_functions"]
 vrl-functions-system = ["vrl/enable_system_functions"]
 vrl-functions-network = ["vrl/enable_network_functions"]
 vrl-functions-crypto = ["vrl/enable_crypto_functions"]
+vrl-functions-embedding = ["vector-vrl-embedding/local"]
+vrl-functions-embedding-cuda = ["vrl-functions-embedding", "vector-vrl-embedding/cuda"]
+vrl-functions-embedding-coreml = ["vrl-functions-embedding", "vector-vrl-embedding/coreml"]
+vrl-functions-embedding-directml = ["vrl-functions-embedding", "vector-vrl-embedding/directml"]
 
 # Enables the binary secret-backend-example
 secret-backend-example = ["transforms"]

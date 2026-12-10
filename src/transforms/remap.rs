@@ -18,6 +18,7 @@ use vector_lib::{
     lookup::{PathPrefix, metadata_path, owned_value_path},
     schema::Definition,
 };
+use vector_vrl_embedding::{Embedding, EmbeddingConfig};
 use vector_vrl_functions::set_semantic_meaning::MeaningList;
 use vector_vrl_metrics::MetricsStorage;
 use vrl::{
@@ -110,6 +111,12 @@ pub struct RemapConfig {
     #[serde(default)]
     pub timezone: Option<TimeZone>,
 
+    /// Local model settings for the `embed` and `embed_batch` VRL functions.
+    ///
+    /// The model is loaded when this transform is initialized and reused for every event.
+    /// Vector does not download model files automatically.
+    pub embedding: Option<EmbeddingConfig>,
+
     /// Drops any event that encounters an error during processing.
     ///
     /// Normally, if a VRL program encounters an error when processing an event, the original,
@@ -172,6 +179,7 @@ impl Clone for RemapConfig {
             files: self.files.clone(),
             metric_tag_values: self.metric_tag_values,
             timezone: self.timezone,
+            embedding: self.embedding.clone(),
             drop_on_error: self.drop_on_error,
             drop_on_abort: self.drop_on_abort,
             reroute_dropped: self.reroute_dropped,
@@ -222,6 +230,14 @@ impl RemapConfig {
         };
         let mut config = CompileConfig::default();
 
+        if let Some(embedding) = self
+            .embedding
+            .as_ref()
+            .map(Embedding::from_config)
+            .transpose()?
+        {
+            config.set_custom(embedding);
+        }
         config.set_custom(enrichment_tables.clone());
         config.set_custom(metrics_storage);
         config.set_custom(MeaningList::default());
