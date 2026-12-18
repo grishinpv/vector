@@ -70,10 +70,15 @@ fn iter_all_without_vrl_stdlib() -> impl Iterator<Item = Box<dyn Function>> {
         Box::new(embed::Embed) as _,
         Box::new(embed::EmbedBatch) as _,
     ]
-    .into_iter()
-    .chain(secret_functions())
-    .chain(event_type_functions())
-    .chain(enrichment::vrl_functions());
+    .into_iter();
+
+    #[cfg(feature = "umap")]
+    let functions = functions.chain([Box::new(embed::Umap) as _, Box::new(embed::UmapBatch) as _]);
+
+    let functions = functions
+        .chain(secret_functions())
+        .chain(event_type_functions())
+        .chain(enrichment::vrl_functions());
 
     #[cfg(feature = "dnstap")]
     let functions = functions.chain(dnstap_parser::vrl_functions());

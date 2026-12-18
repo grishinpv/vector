@@ -18,11 +18,14 @@ local = [
 cuda = ["local", "ort/cuda"]
 coreml = ["local", "ort/coreml"]
 directml = ["local", "ort/directml"]
+umap = ["dep:rune-umap", "dep:serde_json"]
 
 [dependencies]
 fastembed = { version = "7.8.2", default-features = false, features = ["onnx", "fancy-regex"], optional = true }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["ndarray", "std", "api-24"], optional = true }
+rune-umap = { version = "0.2.2", optional = true }
 serde.workspace = true
+serde_json = { workspace = true, optional = true }
 snafu.workspace = true
 vector-config.workspace = true
 vrl.workspace = true

@@ -101,7 +101,17 @@ impl FastEmbedBackend {
             options = options.with_intra_threads(intra_threads);
         }
         match config.device {
-            Device::Auto => {}
+            Device::Auto => {
+                #[cfg(all(target_os = "windows", feature = "directml"))]
+                {
+                    options = options
+                        .with_execution_providers(vec![ort::ep::DirectML::default().build()]);
+                }
+                #[cfg(not(all(target_os = "windows", feature = "directml")))]
+                {
+                    options = options.with_auto_device(AutoDevicePolicy::PreferGPU);
+                }
+            }
             Device::Cpu => {
                 options = options.with_auto_device(AutoDevicePolicy::PreferCPU);
             }
@@ -135,7 +145,7 @@ impl FastEmbedBackend {
                 #[cfg(feature = "directml")]
                 {
                     options = options.with_execution_providers(vec![
-                        ort::execution_providers::DirectMLExecutionProvider::default().build(),
+                        ort::ep::DirectML::default().build().error_on_failure(),
                     ]);
                 }
                 #[cfg(not(feature = "directml"))]
@@ -242,6 +252,7 @@ mod tests {
             pooling: Pooling::Mean,
             queue_capacity: 2,
             intra_threads: None,
+            umap: None,
         })
     }
 

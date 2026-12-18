@@ -15,6 +15,7 @@ vrl.workspace = true
 enrichment = { path = "../enrichment" }
 vector-vrl-metrics = { path = "../metrics", optional = true }
 vector-vrl-category.workspace = true
+vector-vrl-embedding.workspace = true
 
 dnstap-parser = { path = "../dnstap-parser", optional = true }
 
@@ -22,3 +23,4 @@ dnstap-parser = { path = "../dnstap-parser", optional = true }
 default = ["dnstap", "vrl-metrics"]
 dnstap = ["dep:dnstap-parser"]
 vrl-metrics = ["dep:vector-vrl-metrics"]
+umap = ["vector-vrl-embedding/umap"]

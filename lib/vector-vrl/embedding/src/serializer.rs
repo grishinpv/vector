@@ -10,6 +10,10 @@ pub enum SerializationError {
 }
 
 /// Converts a VRL value to deterministic, model-ready text without cloning the value.
+///
+/// # Errors
+///
+/// Returns an error when a string contains invalid UTF-8.
 pub fn value_to_text(value: &Value) -> Result<String, SerializationError> {
     let mut output = String::new();
     write_value(value, &mut output, 0, false)?;
@@ -25,7 +29,7 @@ fn write_value(
     match value {
         Value::Object(object) if !object.is_empty() => {
             let mut fields = object.iter().collect::<Vec<_>>();
-            fields.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+            fields.sort_unstable_by_key(|(key, _)| *key);
             for (index, (key, value)) in fields.into_iter().enumerate() {
                 if index != 0 {
                     output.push('\n');
@@ -105,7 +109,7 @@ fn write_indent(output: &mut String, indent: usize) {
 
 #[cfg(test)]
 mod tests {
-    use vrl::value::{Bytes, Value};
+    use vrl::{prelude::Bytes, value::Value};
 
     use super::*;
 

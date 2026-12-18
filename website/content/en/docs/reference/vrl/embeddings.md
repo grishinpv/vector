@@ -44,7 +44,7 @@ The model directory must contain all five configured files before Vector starts.
 
 `dimensions` is required and is checked against every model output. `batch_size` limits each inference chunk. `max_input_tokens` includes tokenizer-added special tokens. Set `truncation: error` to reject overlong inputs instead of truncating them. `pooling` can be `mean` or `cls`; choose the strategy required by the model (`cls` for BGE-M3). `queue_capacity` bounds waiting requests, and `intra_threads` optionally limits ONNX Runtime's CPU threads.
 
-`device` supports `auto` and `cpu` in the base embedding feature. CUDA, Core ML, and DirectML additionally require the `vrl-functions-embedding-cuda`, `vrl-functions-embedding-coreml`, and `vrl-functions-embedding-directml` build features respectively, plus a compatible ONNX Runtime and drivers. Accelerator initialization errors are reported at startup rather than silently falling back to another device.
+`device: auto` prefers an available GPU and falls back to CPU when no compatible GPU provider is available. `device: cpu` always selects CPU. CUDA, Core ML, and DirectML additionally require the `vrl-functions-embedding-cuda`, `vrl-functions-embedding-coreml`, and `vrl-functions-embedding-directml` build features respectively, plus a compatible ONNX Runtime and drivers. Explicit accelerator selection is strict: initialization errors are reported at startup rather than silently falling back to another device.
 
 Vector's standard environment-variable interpolation can be used for paths and other settings, as shown by `${EMBEDDING_MODEL_PATH}` above.
 
@@ -99,6 +99,39 @@ Use `embed_batch` to embed heterogeneous values in one request. The outer array 
 ```
 
 `embed` returns `[float, ...]`; `embed_batch` returns `[[float, ...], ...]`. The number of floats always matches `dimensions` or the call fails.
+
+## Two-dimensional UMAP coordinates
+
+Build Vector with `vrl-functions-embedding` and configure `embedding.umap` to project embedding vectors onto a plane. `umap(vector)` returns `[x, y]`; `umap_batch(vectors)` returns one `[x, y]` pair per input vector in the same order.
+
+```yaml {title="vector.yaml"}
+transforms:
+  enrich:
+    type: remap
+    inputs:
+      - logs
+    embedding:
+      provider: local
+      model:
+        name: all-MiniLM-L6-v2
+        path: ${EMBEDDING_MODEL_PATH}
+      dimensions: 384
+      umap:
+        training_path: ${UMAP_TRAINING_PATH}
+        n_neighbors: 15
+        n_epochs: 200
+        n_transform_epochs: 50
+        random_seed: 42
+    source: |
+      .vector = embed(.message)
+      .coordinates = umap(.vector)
+      .x = .coordinates[0]
+      .y = .coordinates[1]
+```
+
+`training_path` points to a JSON array of reference embedding vectors with the same dimensions as the configured ONNX model. Vector reconstructs the UMAP projection when the transform is initialized. The same reference file and settings produce the same coordinate system after restarts. Changing the reference data, neighbour count, epoch counts, or random seed creates a different plane.
+
+UMAP uses Euclidean distance and two output dimensions. Fitting happens at startup; new events use the fitted model's `transform` operation. `n_transform_epochs` controls the optimization cost for every batch of new vectors. All input and output values must be finite, and every vector must have the configured number of dimensions.
 
 ## Text conversion
 

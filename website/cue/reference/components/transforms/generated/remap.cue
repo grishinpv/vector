@@ -35,9 +35,9 @@ generated: components: transforms: remap: configuration: {
 	}
 	embedding: {
 		description: """
-			Local model settings for the `embed` and `embed_batch` VRL functions.
+			Local model settings for the `embed`, `embed_batch`, `umap`, and `umap_batch` VRL functions.
 
-			The model is loaded when this transform is initialized and reused for every event.
+			The models are loaded when this transform is initialized and reused for every event.
 			Vector does not download model files automatically.
 			"""
 		required: false
@@ -53,7 +53,7 @@ generated: components: transforms: remap: configuration: {
 				type: string: {
 					default: "auto"
 					enum: {
-						auto:     "Select an available execution provider automatically."
+						auto:     "Prefer an available GPU execution provider and fall back to CPU."
 						coreml:   "Use Core ML. Requires a build with the `vrl-functions-embedding-coreml` feature."
 						cpu:      "Use the CPU execution provider."
 						cuda:     "Use CUDA. Requires a build with the `vrl-functions-embedding-cuda` feature."
@@ -159,6 +159,37 @@ generated: components: transforms: remap: configuration: {
 					enum: {
 						error:    "Reject an input whose tokenized length exceeds `max_input_tokens`."
 						truncate: "Truncate the tokenized input to `max_input_tokens`."
+					}
+				}
+			}
+			umap: {
+				description: "A deterministic UMAP projection for mapping embeddings to two-dimensional coordinates."
+				required: false
+				type: object: options: {
+					n_epochs: {
+						description: "The number of optimization epochs used to fit the reference projection."
+						required:    false
+						type: uint: default: 200
+					}
+					n_neighbors: {
+						description: "The number of nearest neighbours used to construct the UMAP graph."
+						required:    false
+						type: uint: default: 15
+					}
+					n_transform_epochs: {
+						description: "The number of optimization epochs used to place new embeddings on the existing plane."
+						required:    false
+						type: uint: default: 50
+					}
+					random_seed: {
+						description: "The deterministic random seed used for fitting and transforming."
+						required:    false
+						type: uint: default: 42
+					}
+					training_path: {
+						description: "A JSON array of reference embedding vectors. The same file and settings reproduce the same plane."
+						required:    true
+						type: string: {}
 					}
 				}
 			}

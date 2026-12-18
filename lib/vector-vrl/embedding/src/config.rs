@@ -7,7 +7,7 @@ const DEFAULT_BATCH_SIZE: usize = 32;
 const DEFAULT_MAX_INPUT_TOKENS: usize = 512;
 const DEFAULT_QUEUE_CAPACITY: usize = 128;
 
-/// Configuration for local model inference used by the VRL `embed` functions.
+/// Configuration for local inference and projection used by the VRL `embed` and `umap` functions.
 #[configurable_component]
 #[derive(Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -23,7 +23,7 @@ pub struct EmbeddingConfig {
     #[configurable(validation(range(min = 1)))]
     pub dimensions: usize,
 
-    /// The execution device. `auto` allows ONNX Runtime to select an available provider.
+    /// The execution device. `auto` prefers an available GPU and falls back to CPU.
     #[serde(default)]
     pub device: Device,
 
@@ -56,6 +56,37 @@ pub struct EmbeddingConfig {
 
     /// The number of ONNX Runtime intra-operation CPU threads. The backend default is used when omitted.
     pub intra_threads: Option<usize>,
+
+    /// A deterministic UMAP projection for mapping embeddings to two-dimensional coordinates.
+    pub umap: Option<UmapConfig>,
+}
+
+/// Settings for reconstructing a fixed UMAP projection from reference embedding vectors.
+#[configurable_component]
+#[derive(Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct UmapConfig {
+    /// A JSON array of reference embedding vectors. The same file and settings reproduce the same plane.
+    pub training_path: PathBuf,
+
+    /// The number of nearest neighbours used to construct the UMAP graph.
+    #[serde(default = "default_umap_n_neighbors")]
+    #[configurable(validation(range(min = 2)))]
+    pub n_neighbors: usize,
+
+    /// The number of optimization epochs used to fit the reference projection.
+    #[serde(default = "default_umap_n_epochs")]
+    #[configurable(validation(range(min = 1)))]
+    pub n_epochs: usize,
+
+    /// The number of optimization epochs used to place new embeddings on the existing plane.
+    #[serde(default = "default_umap_n_transform_epochs")]
+    #[configurable(validation(range(min = 1)))]
+    pub n_transform_epochs: usize,
+
+    /// The deterministic random seed used for fitting and transforming.
+    #[serde(default = "default_umap_random_seed")]
+    pub random_seed: u64,
 }
 
 /// A local ONNX embedding model.
@@ -108,7 +139,7 @@ pub enum Provider {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Device {
-    /// Select an available execution provider automatically.
+    /// Prefer an available GPU execution provider and fall back to CPU.
     #[default]
     Auto,
     /// Use the CPU execution provider.
@@ -117,7 +148,7 @@ pub enum Device {
     Cuda,
     /// Use Core ML. Requires a build with the `vrl-functions-embedding-coreml` feature.
     Coreml,
-    /// Use DirectML. Requires a build with the `vrl-functions-embedding-directml` feature.
+    /// Use `DirectML`. Requires a build with the `vrl-functions-embedding-directml` feature.
     Directml,
 }
 
@@ -164,6 +195,11 @@ pub enum ConfigError {
 }
 
 impl EmbeddingConfig {
+    /// Validates model settings before initializing the backend.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a numeric setting is zero or a model file is not a relative file name.
     pub fn validate(&self) -> Result<(), ConfigError> {
         if self.model.name.trim().is_empty() {
             return Err(ConfigError::EmptyModelName);
@@ -183,7 +219,6 @@ impl EmbeddingConfig {
         if self.intra_threads == Some(0) {
             return Err(ConfigError::InvalidIntraThreads);
         }
-
         for (field, path) in [
             ("model_file", &self.model.model_file),
             ("tokenizer_file", &self.model.tokenizer_file),
@@ -196,7 +231,7 @@ impl EmbeddingConfig {
         ] {
             if path.is_absolute()
                 || path.components().count() != 1
-                || matches!(path.extension().and_then(|ext| ext.to_str()), None)
+                || path.extension().and_then(|ext| ext.to_str()).is_none()
             {
                 return Err(ConfigError::InvalidModelFile {
                     field,
@@ -222,6 +257,22 @@ const fn default_queue_capacity() -> usize {
 
 const fn default_true() -> bool {
     true
+}
+
+const fn default_umap_n_neighbors() -> usize {
+    15
+}
+
+const fn default_umap_n_epochs() -> usize {
+    200
+}
+
+const fn default_umap_n_transform_epochs() -> usize {
+    50
+}
+
+const fn default_umap_random_seed() -> u64 {
+    42
 }
 
 fn default_model_file() -> PathBuf {
@@ -270,6 +321,7 @@ mod tests {
             pooling: Pooling::Mean,
             queue_capacity: 128,
             intra_threads: None,
+            umap: None,
         }
     }
 
@@ -287,17 +339,23 @@ mod tests {
 
     #[test]
     fn invalid_inference_settings() {
-        let mut config = config();
-        config.batch_size = 0;
-        assert_eq!(config.validate(), Err(ConfigError::InvalidBatchSize));
+        let mut batch_config = config();
+        batch_config.batch_size = 0;
+        assert_eq!(batch_config.validate(), Err(ConfigError::InvalidBatchSize));
 
-        let mut config = config();
-        config.max_input_tokens = 0;
-        assert_eq!(config.validate(), Err(ConfigError::InvalidMaxInputTokens));
+        let mut tokens_config = config();
+        tokens_config.max_input_tokens = 0;
+        assert_eq!(
+            tokens_config.validate(),
+            Err(ConfigError::InvalidMaxInputTokens)
+        );
 
-        let mut config = config();
-        config.intra_threads = Some(0);
-        assert_eq!(config.validate(), Err(ConfigError::InvalidIntraThreads));
+        let mut threads_config = config();
+        threads_config.intra_threads = Some(0);
+        assert_eq!(
+            threads_config.validate(),
+            Err(ConfigError::InvalidIntraThreads)
+        );
     }
 
     #[test]

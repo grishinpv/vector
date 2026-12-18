@@ -111,9 +111,9 @@ pub struct RemapConfig {
     #[serde(default)]
     pub timezone: Option<TimeZone>,
 
-    /// Local model settings for the `embed` and `embed_batch` VRL functions.
+    /// Local model settings for the `embed`, `embed_batch`, `umap`, and `umap_batch` VRL functions.
     ///
-    /// The model is loaded when this transform is initialized and reused for every event.
+    /// The models are loaded when this transform is initialized and reused for every event.
     /// Vector does not download model files automatically.
     pub embedding: Option<EmbeddingConfig>,
 

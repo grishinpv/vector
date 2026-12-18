@@ -8,6 +8,11 @@ use snafu::Snafu;
 use crate::EmbeddingConfig;
 
 pub trait EmbeddingBackend: Send + 'static {
+    /// Produces one embedding for each input string.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the backend cannot complete inference.
     fn embed_batch(&mut self, inputs: &[String], batch_size: usize)
     -> Result<Vec<Vec<f32>>, Error>;
 }
@@ -17,10 +22,17 @@ pub struct Embedding {
     inner: Arc<Inner>,
 }
 
+#[cfg(feature = "umap")]
+type Projection = crate::UmapProjection;
+#[cfg(not(feature = "umap"))]
+#[derive(Debug)]
+struct Projection;
+
 #[derive(Debug)]
 struct Inner {
     sender: Option<mpsc::SyncSender<Request>>,
     worker: Option<thread::JoinHandle<()>>,
+    projection: Option<Projection>,
 }
 
 #[derive(Debug)]
@@ -68,6 +80,10 @@ pub enum Error {
     ModelInitialization { model: String, message: String },
     #[snafu(display("embedding inference failed: {message}"))]
     Inference { message: String },
+    #[snafu(display("UMAP projection failed: {message}"))]
+    Projection { message: String },
+    #[snafu(display("UMAP projection is not configured on this remap transform"))]
+    ProjectionNotConfigured,
     #[snafu(display(
         "embedding input {input_index} has {actual} tokens, exceeding max_input_tokens ({max})"
     ))]
@@ -79,6 +95,11 @@ pub enum Error {
 }
 
 impl Embedding {
+    /// Initializes the configured local embedding model.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when configuration validation or model initialization fails.
     #[cfg(feature = "local")]
     pub fn from_config(config: &EmbeddingConfig) -> Result<Self, Error> {
         config
@@ -86,6 +107,21 @@ impl Embedding {
             .map_err(|error| Error::InvalidConfiguration {
                 message: error.to_string(),
             })?;
+
+        #[cfg(feature = "umap")]
+        let projection = config
+            .umap
+            .as_ref()
+            .map(|umap| crate::UmapProjection::load(umap, config.dimensions))
+            .transpose()?;
+        #[cfg(not(feature = "umap"))]
+        if config.umap.is_some() {
+            return Err(Error::InvalidConfiguration {
+                message: "UMAP support is unavailable; rebuild Vector with the `vrl-functions-embedding` feature".into(),
+            });
+        }
+        #[cfg(not(feature = "umap"))]
+        let projection = None;
 
         let local = crate::local::LocalConfig::from(config);
         let dimensions = config.dimensions;
@@ -98,9 +134,15 @@ impl Embedding {
             batch_size,
             normalize,
             queue_capacity,
+            projection,
         )
     }
 
+    /// Validates configuration when local embedding support is unavailable.
+    ///
+    /// # Errors
+    ///
+    /// Always returns an error after validating the configuration because the local backend is disabled.
     #[cfg(not(feature = "local"))]
     pub fn from_config(config: &EmbeddingConfig) -> Result<Self, Error> {
         config
@@ -111,6 +153,11 @@ impl Embedding {
         Err(Error::BackendUnavailable)
     }
 
+    /// Creates an embedding runtime around a caller-supplied backend.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the worker cannot be started or initialized.
     pub fn with_backend<B>(
         backend: B,
         dimensions: usize,
@@ -126,6 +173,33 @@ impl Embedding {
             32,
             normalize,
             queue_capacity,
+            None,
+        )
+    }
+
+    /// Creates an embedding runtime with a fitted UMAP projection.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the worker cannot be started or initialized.
+    #[cfg(feature = "umap")]
+    pub fn with_backend_and_projection<B>(
+        backend: B,
+        dimensions: usize,
+        normalize: bool,
+        queue_capacity: usize,
+        projection: crate::UmapProjection,
+    ) -> Result<Self, Error>
+    where
+        B: EmbeddingBackend,
+    {
+        Self::spawn(
+            move || Ok(backend),
+            dimensions,
+            32,
+            normalize,
+            queue_capacity,
+            Some(projection),
         )
     }
 
@@ -135,6 +209,7 @@ impl Embedding {
         batch_size: usize,
         normalize: bool,
         queue_capacity: usize,
+        projection: Option<Projection>,
     ) -> Result<Self, Error>
     where
         B: EmbeddingBackend,
@@ -153,7 +228,7 @@ impl Embedding {
                         backend
                     }
                     Err(error) => {
-                        let _ = initialized_sender.send(Err(error));
+                        drop(initialized_sender.send(Err(error)));
                         return;
                     }
                 };
@@ -170,9 +245,7 @@ impl Embedding {
                                     normalize,
                                 )
                             });
-                    if request.response.send(result).is_err() {
-                        continue;
-                    }
+                    drop(request.response.send(result));
                 }
             })
             .map_err(|error| Error::WorkerStart {
@@ -184,24 +257,35 @@ impl Embedding {
                 inner: Arc::new(Inner {
                     sender: Some(sender),
                     worker: Some(worker),
+                    projection,
                 }),
             }),
             Ok(Err(error)) => {
-                let _ = worker.join();
+                drop(worker.join());
                 Err(error)
             }
             Err(_) => {
-                let _ = worker.join();
+                drop(worker.join());
                 Err(Error::InitializationDisconnected)
             }
         }
     }
 
+    /// Embeds one input string.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when inference fails or the output is invalid.
     pub fn embed(&self, input: String) -> Result<Vec<f32>, Error> {
         let mut embeddings = self.embed_batch(vec![input])?;
         Ok(embeddings.remove(0))
     }
 
+    /// Embeds input strings in order.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when inference fails or the output is invalid.
     pub fn embed_batch(&self, inputs: Vec<String>) -> Result<Vec<Vec<f32>>, Error> {
         if inputs.is_empty() {
             return Ok(Vec::new());
@@ -220,6 +304,25 @@ impl Embedding {
             })?;
         result.recv().map_err(|_| Error::WorkerStopped)?
     }
+
+    #[must_use]
+    pub fn has_projection(&self) -> bool {
+        self.inner.projection.is_some()
+    }
+
+    /// Projects embedding vectors onto the configured UMAP plane.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when no projection is configured or projection fails.
+    #[cfg(feature = "umap")]
+    pub fn project_batch(&self, vectors: &[Vec<f32>]) -> Result<Vec<[f64; 2]>, Error> {
+        self.inner
+            .projection
+            .as_ref()
+            .ok_or(Error::ProjectionNotConfigured)?
+            .transform(vectors)
+    }
 }
 
 impl Drop for Inner {
@@ -228,11 +331,12 @@ impl Drop for Inner {
         if let Some(worker) = self.worker.take()
             && worker.thread().id() != thread::current().id()
         {
-            let _ = worker.join();
+            drop(worker.join());
         }
     }
 }
 
+#[allow(clippy::cast_possible_truncation)]
 fn validate_embeddings(
     mut embeddings: Vec<Vec<f32>>,
     input_count: usize,
@@ -456,6 +560,7 @@ mod tests {
             32,
             false,
             8,
+            None,
         );
         assert!(matches!(result, Err(Error::Inference { .. })));
     }
